@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gemini Pro Productivity Suite</title>
+    <style>
+        :root {
+            --bg: #f4f4f9; --card: #ffffff; --text: #333; --border: #ddd; --accent: #4a90e2;
+            --letter-spacing: 0px; --line-height: 1.5; --text-case: none;
+        }
+        body.dark {
+            --bg: #121212; --card: #1e1e1e; --text: #e0e0e0; --border: #333;
+        }
+        body.compact li { padding: 4px 12px; font-size: 0.85rem; }
+        body.compact .timestamp { display: none; }
+
+        body { 
+            background: var(--bg); color: var(--text); font-family: sans-serif; 
+            margin: 0; display: flex; justify-content: center; padding: 20px;
+            transition: background 0.5s ease; background-size: cover; background-attachment: fixed;
+        }
+
+        .container { 
+            background: var(--card); padding: 2rem; border-radius: 16px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2); width: 100%; max-width: 480px; 
+        }
+
+        /* Header & Stats */
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .stats-box { position: relative; display: flex; align-items: center; justify-content: center; }
+        #progressText { position: absolute; font-size: 0.7rem; font-weight: bold; }
+        .progress-ring__circle {
+            transition: stroke-dashoffset 0.35s; transform: rotate(-90deg); transform-origin: 50% 50%;
+            stroke-dasharray: 138.23; stroke-dashoffset: 138.23;
+        }
+
+        .timer-display { background: var(--bg); padding: 8px 15px; border-radius: 20px; display: flex; gap: 10px; align-items: center; }
+
+        /* Settings Panel */
+        #settingsPanel { 
+            display: none; background: var(--bg); padding: 15px; border-radius: 8px; 
+            margin-bottom: 20px; border: 1px solid var(--border); font-size: 0.8rem;
+        }
+        #settingsPanel.active { display: block; }
+        .setting-row { display: flex; justify-content: space-between; margin-bottom: 8px; align-items: center; }
+        .bg-swatch { width: 20px; height: 20px; border-radius: 50%; cursor: pointer; border: 1px solid #fff; }
+
+        /* Inputs */
+        .input-group { display: flex; gap: 8px; margin-bottom: 10px; }
+        input, select { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 10px; border-radius: 6px; }
+        input[type="text"] { flex: 1; }
+        .add-btn { background: var(--accent); color: white; border: none; padding: 0 15px; cursor: pointer; }
+
+        /* Note List */
+        ul { list-style: none; padding: 0; display: flex; flex-direction: column; }
+        li { 
+            display: flex; align-items: center; gap: 12px; padding: 12px; 
+            border-bottom: 1px solid var(--border); transition: 0.2s; cursor: grab;
+        }
+        li.dragging { opacity: 0.5; background: var(--border); }
+        li.priority { order: -1; background: rgba(255, 202, 40, 0.05); border-left: 4px solid #ffca28; }
+        li.completed .note-text { text-decoration: line-through; opacity: 0.5; }
+        
+        .note-text { 
+            letter-spacing: var(--letter-spacing); line-height: var(--line-height); 
+            text-transform: var(--text-case); flex: 1;
+        }
+        .star-icon { cursor: pointer; color: #ccc; font-size: 1.2rem; }
+        li.priority .star-icon { color: #ffca28; }
+        .timestamp { font-size: 0.7rem; color: #888; display: block; }
+
+        /* Toast */
+        #undoToast {
+            position: fixed; bottom: -60px; left: 50%; transform: translateX(-50%);
+            background: #333; color: white; padding: 12px 25px; border-radius: 30px;
+            transition: 0.4s; display: flex; gap: 15px; z-index: 100;
+        }
+        #undoToast.show { bottom: 30px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <div class="stats-box">
+            <svg width="50" height="50"><circle class="progress-ring__circle" stroke="var(--accent)" stroke-width="4" fill="transparent" r="22" cx="25" cy="25"/></svg>
+            <span id="progressText">0%</span>
+        </div>
+        <div class="timer-display">
+            <span id="timerClock">25:00</span>
+            <button onclick="toggleTimer()" id="timerBtn" style="background:none; border:none; cursor:pointer;">▶️</button>
+        </div>
+        <button onclick="document.getElementById('settingsPanel').classList.toggle('active')" style="background:none; border:none; cursor:pointer;">⚙️</button>
+    </div>
+
+    <div id="settingsPanel">
+        <div class="setting-row">
+            <label>Theme: <button onclick="toggleTheme()" id="themeBtn">🌙</button></label>
+            <label>Compact: <input type="checkbox" id="compactToggle" onclick="toggleCompact()"></label>
+        </div>
+        <div class="setting-row">
+            <label>Accent: <input type="color" id="accentPicker" onchange="changeAccent(this.value)"></label>
+            <label>Case: 
+                <select onchange="changeTextCase(this.value)">
+                    <option value="none">Normal</option>
+                    <option value="uppercase">ABC</option>
+                    <option value="capitalize">Abc</option>
+                </select>
+            </label>
+        </div>
+        <div class="setting-row">
+            <span>Background:</span>
+            <div style="display:flex; gap:5px;">
+                <div class="bg-swatch" style="background:#f4f4f9" onclick="setBg('#f4f4f9')"></div>
+                <div class="bg-swatch" style="background:linear-gradient(135deg, #667eea, #764ba2)" onclick="setBg('linear-gradient(135deg, #667eea, #764ba2)')"></div>
+                <div class="bg-swatch" style="background:linear-gradient(135deg, #ff9a9e, #fad0c4)" onclick="setBg('linear-gradient(135deg, #ff9a9e, #fad0c4)')"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <input type="text" id="noteInput" placeholder="Add a task..." onkeypress="if(event.key==='Enter') addNote()">
+        <button class="add-btn" onclick="addNote()">Add</button>
+    </div>
+    <input type="text" id="searchInput" placeholder="Search notes..." onkeyup="filterNotes()" style="width:100%; margin-bottom:15px; border-style:dashed;">
+
+    <ul id="noteList"></ul>
+
+    <div class="list-footer">
+        <span id="taskCount">0 tasks left</span>
+        <div style="display:flex; gap:10px;">
+            <button onclick="downloadBackup()" style="border:none; background:none; cursor:pointer;">💾 Backup</button>
+            <button onclick="clearAll()" style="border:none; background:none; cursor:pointer; color:red;">Clear</button>
+        </div>
+    </div>
+</div>
+
+<div id="undoToast">Note deleted. <button onclick="undoDelete()" style="background:#ffeb3b; border:none; border-radius:4px; padding:2px 8px; cursor:pointer;">Undo</button></div>
+
+<script>
+    const list = document.getElementById('noteList');
+    const input = document.getElementById('noteInput');
+    let lastDeleted = null;
+    let timer; let timeLeft = 1500; let isTimerRunning = false;
+
+    // --- CORE LOGIC ---
+    function addNote(text = null, completed = false, isPriority = false, time = null) {
+        const val = text || input.value.trim();
+        if (!val) return;
+        const timestamp = time || new Date().toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' });
+
+        const li = document.createElement('li');
+        li.draggable = true;
+        li.className = isPriority ? 'priority' : '';
+        if (completed) li.classList.add('completed');
+        
+        li.innerHTML = `
+            <span class="star-icon" onclick="togglePriority(this)">★</span>
+            <input type="checkbox" ${completed ? 'checked' : ''} onclick="toggleComplete(this)">
+            <div style="flex:1" ondblclick="editNote(this)">
+                <span class="note-text">${val}</span>
+                <small class="timestamp">${timestamp}</small>
+            </div>
+            <button onclick="removeNote(this)" style="background:none; border:none; color:red; cursor:pointer;">×</button>
+        `;
+
+        list.appendChild(li);
+        if (!text) input.value = "";
+        updateUI();
+    }
+
+    function toggleComplete(cb) { cb.closest('li').classList.toggle('completed'); updateUI(); }
+    
+    function togglePriority(star) { 
+        star.closest('li').classList.toggle('priority'); 
+        updateUI(); 
+    }
+
+    function removeNote(btn) {
+        const li = btn.closest('li');
+        lastDeleted = { text: li.querySelector('.note-text').textContent, completed: li.classList.contains('completed'), priority: li.classList.contains('priority') };
+        li.remove();
+        document.getElementById('undoToast').classList.add('show');
+        setTimeout(() => document.getElementById('undoToast').classList.remove('show'), 4000);
+        updateUI();
+    }
+
+    function undoDelete() {
+        if (lastDeleted) addNote(lastDeleted.text, lastDeleted.completed, lastDeleted.priority);
+        lastDeleted = null;
+        document.getElementById('undoToast').classList.remove('show');
+    }
+
+    // --- UTILITIES ---
+    function updateUI() {
+        const total = list.children.length;
+        const active = list.querySelectorAll('li:not(.completed)').length;
+        document.getElementById('taskCount').textContent = `${active} tasks left`;
+        
+        const percent = total === 0 ? 0 : Math.round(((total - active) / total) * 100);
+        const offset = 138.23 - (percent / 100 * 138.23);
+        document.querySelector('.progress-ring__circle').style.strokeDashoffset = offset;
+        document.getElementById('progressText').textContent = `${percent}%`;
+        saveToStorage();
+    }
+
+    // --- CUSTOMIZATION ---
+    function toggleTheme() {
+        document.body.classList.toggle('dark');
+        const isDark = document.body.classList.contains('dark');
+        document.getElementById('themeBtn').textContent = isDark ? '☀️' : '🌙';
+        localStorage.setItem('dark', isDark);
+    }
+
+    function changeAccent(color) {
+        document.documentElement.style.setProperty('--accent', color);
+        localStorage.setItem('accent', color);
+    }
+
+    function setBg(bg) {
+        document.body.style.background = bg;
+        localStorage.setItem('bg', bg);
+    }
+
+    function changeTextCase(val) {
+        document.documentElement.style.setProperty('--text-case', val);
+        localStorage.setItem('case', val);
+    }
+
+    function toggleCompact() {
+        document.body.classList.toggle('compact');
+        localStorage.setItem('compact', document.body.classList.contains('compact'));
+    }
+
+    // --- TIMER ---
+    function toggleTimer() {
+        if (isTimerRunning) { clearInterval(timer); } 
+        else {
+            timer = setInterval(() => {
+                timeLeft--;
+                const mins = Math.floor(timeLeft / 60);
+                const secs = timeLeft % 60;
+                document.getElementById('timerClock').textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+                if (timeLeft <= 0) clearInterval(timer);
+            }, 1000);
+        }
+        isTimerRunning = !isTimerRunning;
+        document.getElementById('timerBtn').textContent = isTimerRunning ? '⏸️' : '▶️';
+    }
+
+    // --- DRAG & DROP ---
+    list.addEventListener('dragstart', e => e.target.classList.add('dragging'));
+    list.addEventListener('dragend', e => { e.target.classList.remove('dragging'); saveToStorage(); });
+    list.addEventListener('dragover', e => {
+        e.preventDefault();
+        const dragging = document.querySelector('.dragging');
+        const afterElement = [...list.querySelectorAll('li:not(.dragging)')].reduce((closest, child) => {
+            const box = child.getBoundingClientRect();
+            const offset = e.clientY - box.top - box.height / 2;
+            if (offset < 0 && offset > closest.offset) return { offset: offset, element: child };
+            else return closest;
+        }, { offset: Number.NEGATIVE_INFINITY }).element;
+        if (!afterElement) list.appendChild(dragging); else list.insertBefore(dragging, afterElement);
+    });
+
+    // --- STORAGE ---
+    function saveToStorage() {
+        const notes = [...list.querySelectorAll('li')].map(li => ({
+            text: li.querySelector('.note-text').textContent,
+            completed: li.classList.contains('completed'),
+            priority: li.classList.contains('priority'),
+            time: li.querySelector('.timestamp').textContent
+        }));
+        localStorage.setItem('notes', JSON.stringify(notes));
+    }
+
+    function downloadBackup() {
+        const blob = new Blob([localStorage.getItem('notes')], {type: 'application/json'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'notes_backup.json';
+        a.click();
+    }
+
+    window.onload = () => {
+        if (localStorage.getItem('dark') === 'true') toggleTheme();
+        if (localStorage.getItem('compact') === 'true') toggleCompact();
+        if (localStorage.getItem('accent')) changeAccent(localStorage.getItem('accent'));
+        if (localStorage.getItem('bg')) setBg(localStorage.getItem('bg'));
+        if (localStorage.getItem('case')) changeTextCase(localStorage.getItem('case'));
+        JSON.parse(localStorage.getItem('notes') || '[]').forEach(n => addNote(n.text, n.completed, n.priority, n.time));
+    };
+</script>
+</body>
+</html>
+
